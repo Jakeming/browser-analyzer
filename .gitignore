@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# IDE
+.idea/
+.vscode/
+
+# 浏览器 profile（含登录态、缓存、会话，不应提交到 git）
+browser_profile/
+
+# 运行时数据 / 日志
+data/
+*.log
+*.bak*
+server.py.bak*
+
+# chromedriver 二进制
+chromedriver.exe
+chromedriver-win64.zip
+THIRD_PARTY_NOTICES.chromedriver
+LICENSE.chromedriver

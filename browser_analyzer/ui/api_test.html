@@ -1,0 +1,646 @@
+<!DOCTYPE html><html lang="zh"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>browser-analyzer 测试面板 v0.3</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:-apple-system,PingFang SC,Microsoft YaHei,sans-serif}
+:root{color-scheme:light}
+body{background:#0d1117;color:rgba(255,255,255,.85);min-height:100vh}
+.header{display:flex;align-items:center;padding:14px 20px;border-bottom:1px solid rgba(255,255,255,.06);gap:10px;flex-wrap:wrap}
+.header h1{font-size:16px;font-weight:700;background:linear-gradient(135deg,#3498db,#2ecc71);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.header .sub{font-size:11px;color:rgba(255,255,255,.35)}
+.container{max-width:1200px;margin:0 auto;padding:16px 20px}
+.tabs{display:flex;gap:2px;margin-bottom:16px;border-bottom:1px solid rgba(255,255,255,.06)}
+.tab{padding:8px 16px;font-size:13px;cursor:pointer;color:rgba(255,255,255,.45);border-bottom:2px solid transparent;transition:all .2s}
+.tab:hover{color:rgba(255,255,255,.7)}.tab.active{color:#3498db;border-bottom-color:#3498db;font-weight:600}
+.panel{display:none}.panel.active{display:block}
+.card{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);border-radius:8px;padding:14px;margin-bottom:12px}
+.card-title{font-size:13px;font-weight:600;margin-bottom:10px;color:rgba(255,255,255,.8)}
+.form-row{display:flex;gap:10px;margin-bottom:10px;flex-wrap:wrap;align-items:flex-end}
+.form-row .field{flex:1;min-width:140px}
+label{font-size:11px;color:rgba(255,255,255,.45);display:block;margin-bottom:3px}
+input,select,textarea{width:100%;background:rgba(0,0,0,.3);border:1px solid rgba(255,255,255,.08);border-radius:5px;padding:7px 10px;color:#fff;font-size:12px;outline:none;font-family:inherit}
+textarea{resize:vertical;min-height:60px;font-family:monospace}
+input:focus,select:focus,textarea:focus{border-color:rgba(52,152,219,.5)}
+select option{background:#1a1f2e;color:#fff}
+.btn{background:linear-gradient(135deg,#3498db,#2980b9);border:none;color:#fff;padding:6px 16px;border-radius:5px;cursor:pointer;font-size:12px;font-weight:600;margin-right:4px;margin-bottom:4px}
+.btn:hover{opacity:.85}.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn-sm{padding:4px 10px;font-size:11px}
+.btn-green{background:linear-gradient(135deg,#2ecc71,#27ae60)}
+.btn-red{background:linear-gradient(135deg,#e74c3c,#c0392b)}
+.btn-orange{background:linear-gradient(135deg,#f39c12,#d68910)}
+.btn-gray{background:rgba(255,255,255,.08);color:rgba(255,255,255,.6)}
+.result-box{background:rgba(0,0,0,.4);border:1px solid rgba(255,255,255,.06);border-radius:5px;padding:8px 10px;margin-top:8px;font-size:12px;font-family:monospace;color:rgba(255,255,255,.7);white-space:pre-wrap;max-height:300px;overflow:auto;display:none}
+.result-box.show{display:block}
+.platform-grid{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.platform-chip{display:inline-flex;align-items:center;gap:5px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);border-radius:5px;padding:5px 10px;font-size:12px;cursor:pointer;transition:all .15s}
+.platform-chip:hover{border-color:rgba(52,152,219,.4)}
+.platform-chip.checked{border-color:#3498db;background:rgba(52,152,219,.12)}
+.platform-chip input{display:none}
+.platform-chip .test-btn{background:rgba(255,255,255,.08);border:none;color:rgba(255,255,255,.4);padding:2px 6px;border-radius:3px;cursor:pointer;font-size:10px;margin-left:2px}
+.platform-chip .test-btn:hover{color:#2ecc71;background:rgba(46,204,113,.15)}
+.badge{display:inline-block;font-size:10px;padding:1px 6px;border-radius:3px;margin-left:4px}
+.badge-ok{background:rgba(46,204,113,.2);color:#2ecc71}
+.badge-err{background:rgba(231,76,60,.2);color:#e74c3c}
+.badge-pending{background:rgba(243,156,18,.2);color:#f39c12}
+.table-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.05)}
+th{color:rgba(255,255,255,.45);font-weight:600;font-size:11px}
+td{color:rgba(255,255,255,.7)}
+tr:hover{background:rgba(255,255,255,.02)}
+.empty{text-align:center;padding:24px;color:rgba(255,255,255,.2);font-size:13px}
+.status-bar{display:flex;align-items:center;gap:14px;padding:6px 0 10px;flex-wrap:wrap;font-size:12px;color:rgba(255,255,255,.45)}
+.status-bar span{color:rgba(255,255,255,.8);font-weight:600}
+.qa-card{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);border-radius:8px;padding:14px;margin-bottom:10px;transition:border-color .2s}
+.qa-card:hover{border-color:rgba(52,152,219,.5)}
+.qa-card-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.qa-card-meta{font-size:10px;color:rgba(255,255,255,.3)}
+.qa-card-question{font-size:12px;color:rgba(255,255,255,.7);margin-bottom:10px;line-height:1.6;max-height:60px;overflow:hidden}
+.qa-card-answers{display:flex;flex-direction:column;gap:4px;padding:8px 10px;background:rgba(0,0,0,.2);border-radius:6px}
+.qa-card-answer{font-size:11px;color:rgba(255,255,255,.6);display:flex;gap:8px;align-items:baseline;line-height:1.5}
+.qa-card-answer .plat{flex-shrink:0;font-weight:600;min-width:70px;color:rgba(255,255,255,.8)}
+.qa-card-answer .plat.ok{color:#2ecc71}
+.qa-card-answer .plat.fail{color:#e74c3c}
+.qa-card-answer .plat.pending{color:#f39c12}
+.qa-card-answer .text{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.qa-card-btn{margin-top:8px;text-align:right}
+.qa-card-btn button{background:rgba(52,152,219,.15);border:1px solid rgba(52,152,219,.3);color:#5dade2;padding:4px 14px;border-radius:4px;cursor:pointer;font-size:11px}
+.qa-card-btn button:hover{background:rgba(52,152,219,.3)}
+.file-info{font-size:11px;color:rgba(255,255,255,.35);margin-top:4px}
+</style></head><body>
+<div class="header">
+  <h1>browser-analyzer · 测试面板</h1>
+  <span class="sub">v0.3 | 平台测试 · 提示词 · 批量提问 · 文件上传</span>
+</div>
+<div class="container">
+  <div class="status-bar" id="statusBar">服务状态: <span id="srvStatus">检查中...</span></div>
+  <div class="tabs">
+    <div class="tab active" onclick="switchTab('ask')">🤖 提问</div>
+    <div class="tab" onclick="switchTab('prompts')">📝 提示词</div>
+    <div class="tab" onclick="switchTab('records')">📋 记录</div>
+    <div class="tab" onclick="switchTab('platforms')">🌐 平台</div>
+  </div>
+
+  <!-- 提问 -->
+  <div class="panel active" id="panel-ask">
+    <div class="card">
+      <div class="card-title">选择平台 <span style="font-weight:400;color:rgba(255,255,255,.3)">（点击切换）</span></div>
+      <div class="platform-grid" id="platformGrid"></div>
+    </div>
+    <div class="card">
+      <div class="card-title">提问设置</div>
+      <div class="form-row">
+        <div class="field"><label>提示词模板</label><select id="qaPromptSelect"><option value="">无</option></select></div>
+        <div class="field"><label>提问模式</label><select id="qaMode"><option value="direct">直接提问</option><option value="concat">拼接文件提问</option><option value="upload">带文件提问</option></select></div>
+        <div class="field"><label>上传文件</label><input type="file" id="qaFile" onchange="handleFileSelect()"></div>
+      </div>
+      <div class="form-row" style="flex-direction:column; gap:4px; align-items: flex-start;">
+        <label>问题内容</label>
+        <textarea id="qaQuestion" rows="3" placeholder="输入问题..."></textarea>
+      </div>
+      <button class="btn btn-green" onclick="doAsk()">🚀 发送</button>
+      <div class="result-box" id="qaResult"></div>
+    </div>
+    <div class="card">
+      <div class="card-title">📁 批量文件分析 <span style="font-weight:400;color:rgba(255,255,255,.3)">逐个文件分析，解决超10个文件限制</span></div>
+      <div class="form-row">
+        <div class="field"><label>选择文件或文件夹</label><input type="file" id="batchFileInput" multiple webkitdirectory onchange="handleBatchFiles(this.files)"></div>
+        <div class="field"><label>提示词模板</label><select id="batchPromptSelect"><option value="">无</option></select></div>
+        <div class="field"><label>文件类型过滤</label><input id="batchFileExt" placeholder="如: .txt,.md,.docx 留空=全部"></div>
+      </div>
+      <div class="form-row" style="flex-direction:column; gap:4px; align-items: flex-start;">
+        <label>问题内容（每个文件都会带上）</label>
+        <textarea id="batchQuestion" rows="3" placeholder="输入每个文件都要问的问题..."></textarea>
+      </div>
+      <button class="btn btn-orange" onclick="startBatch()">🚀 开始批量分析</button>
+      <button class="btn btn-gray" onclick="stopBatch()">⏹ 停止</button>
+      <div id="batchProgress" style="margin-top:10px;font-size:12px;color:rgba(255,255,255,.5)"></div>
+      <div id="batchResult" style="margin-top:8px;max-height:200px;overflow:auto;font-size:11px;font-family:monospace;color:rgba(255,255,255,.6)"></div>
+    </div>
+  </div>
+
+  <!-- 提示词 -->
+  <div class="panel" id="panel-prompts">
+    <div class="card">
+      <div class="card-title">新建 / 编辑提示词</div>
+      <div class="form-row">
+        <div class="field"><label>名称</label><input id="promptName" placeholder="提示词名称"></div>
+        <div class="field"><label>关联平台</label><select id="promptPlatform"><option value="">全部</option></select></div>
+        <div class="field"><label>分类</label><input id="promptTags" placeholder="分类标签"></div>
+      </div>
+      <div class="form-row" style="flex-direction:column;gap:4px">
+        <label>内容</label><textarea id="promptContent" rows="3" placeholder="提示词内容..."></textarea>
+      </div>
+      <button class="btn" onclick="savePrompt()">💾 保存</button>
+      <span id="editHint" style="font-size:11px;color:rgba(255,255,255,.25);margin-left:8px"></span>
+      <div class="result-box" id="promptResult"></div>
+    </div>
+    <div class="card">
+      <div class="card-title">提示词列表 <span id="promptCount"></span></div>
+      <div class="form-row">
+        <div class="field"><label>关键词</label><input id="promptKeyword" placeholder="名称/内容包含"></div>
+        <div class="field"><label>分类</label><input id="promptFilterCategory" placeholder="分类标签"></div>
+        <div class="field"><label>平台</label><select id="promptFilterPlatform"><option value="">全部</option></select></div>
+        <button class="btn btn-sm" onclick="loadPrompts(1)">🔍 筛选</button>
+        <button class="btn btn-sm btn-gray" onclick="resetPromptFilter()">重置</button>
+        <button class="btn btn-sm btn-gray" onclick="loadPrompts()">🔄 刷新</button>
+      </div>
+      <div class="table-wrap"><table id="promptTable"><tr><td class="empty" colspan="6">加载中...</td></tr></table></div>
+      <div class="pagination" id="promptPagination" style="margin-top:10px;display:flex;gap:6px;align-items:center;justify-content:center"></div>
+    </div>
+  </div>
+
+  <!-- 记录 -->
+  <div class="panel" id="panel-records">
+    <div class="card">
+      <div class="card-title">问答记录</div>
+      <div class="form-row">
+        <div class="field"><label>平台筛选</label><select id="recordPlatformFilter"><option value="">全部</option></select></div>
+        <div class="field"><label>状态</label><select id="recordStatusFilter"><option value="">全部</option><option value="completed">完成</option><option value="pending">等待中</option><option value="failed">失败</option></select></div>
+        <button class="btn btn-sm" onclick="loadRecords(1)">🔍 查询</button>
+        <button class="btn btn-sm btn-gray" onclick="startAutoRefresh()">🔄 自动刷新</button>
+      </div>
+      <div class="form-row" style="align-items:center">
+        <label style="display:flex;align-items:center;gap:4px;font-size:12px;color:rgba(255,255,255,.7)"><input type="checkbox" id="recordCheckAll" onchange="toggleAllRecords(this.checked)"> 全选</label>
+        <button class="btn btn-sm btn-red" onclick="batchDeleteRecords()">🗑 批量删除</button>
+        <span id="recordSelectedInfo" style="font-size:12px;color:rgba(255,255,255,.35)">已选 0 条</span>
+      </div>
+      <div id="recordList"></div>
+      <div class="pagination" id="recordPagination" style="margin-top:10px;display:flex;gap:6px;align-items:center;justify-content:center"></div>
+    </div>
+  </div>
+
+  <!-- 记录详情弹窗 -->
+  <div id="recordModal" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.7);z-index:9999;padding:40px 20px;overflow:auto">
+    <div style="max-width:900px;margin:0 auto;background:#1a1f2e;border:1px solid rgba(255,255,255,.1);border-radius:10px;padding:20px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+        <span style="font-size:15px;font-weight:600">问题详情 #<span id="modalQaId"></span></span>
+        <div style="display:flex;gap:8px">
+          <button class="btn btn-sm btn-orange" onclick="toggleReAsk()">🔄 重新提问</button>
+          <button class="btn btn-sm btn-red" onclick="closeRecordModal()">✖ 关闭</button>
+        </div>
+      </div>
+      <div id="modalQuestion" style="background:rgba(0,0,0,.3);border:1px solid rgba(255,255,255,.08);border-radius:6px;padding:12px;font-size:12px;white-space:pre-wrap;max-height:200px;overflow:auto;margin-bottom:16px"></div>
+
+      <!-- 重新提问区域（默认隐藏） -->
+      <div id="reAskBox" style="display:none;background:rgba(52,152,219,.06);border:1px solid rgba(52,152,219,.2);border-radius:8px;padding:12px;margin-bottom:16px">
+        <div style="font-size:12px;font-weight:600;color:#5dade2;margin-bottom:8px">🔄 重新提问 - 选择平台（可多选）</div>
+        <div id="reAskPlatforms" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px"></div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button class="btn btn-sm btn-green" onclick="confirmReAsk()">🚀 确认重新提问</button>
+          <span id="reAskStatus" style="font-size:11px;color:rgba(255,255,255,.5)"></span>
+        </div>
+      </div>
+
+      <div id="modalAnswers" style="display:flex;flex-direction:column;gap:10px"></div>
+    </div>
+  </div>
+
+  <!-- 平台 -->
+  <div class="panel" id="panel-platforms">
+    <div class="card">
+      <div class="card-title">已配置 AI 平台 <span style="font-weight:400;color:rgba(255,255,255,.3)">点击测试连通性</span></div>
+      <div class="table-wrap"><table id="platformTable"></table></div>
+    </div>
+  </div>
+</div>
+
+<script>
+function $(id){return document.getElementById(id)}
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;')}
+
+async function api(url,opts){
+  const r=await fetch(url,{headers:{'Content-Type':'application/json'},...opts});
+  const t=await r.text();
+  try{return JSON.parse(t)}catch{return{error:t}}
+}
+
+let platforms=[], prompts=[], refreshTimer=null;
+
+function switchTab(name){
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'))
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'))
+  document.querySelector(`.tab:nth-child(${{ask:1,prompts:2,records:3,platforms:4}[name]})`).classList.add('active')
+  $(`panel-${name}`).classList.add('active')
+  if(name==='records') loadRecords()
+}
+
+// ─── 平台加载 & 测试 ───
+async function loadPlatforms(){
+  const d=await api('/api/ai-platforms');
+  platforms=d.platforms||[];
+
+  // 平台页
+  const t=$('platformTable');
+  t.innerHTML='<tr><th>ID</th><th>标识</th><th>名称</th><th>状态</th><th>操作</th></tr>'+
+    platforms.map(p=>`<tr><td>${p.id}</td><td>${esc(p.name)}</td><td>${esc(p.display_name)}</td><td><span class="badge badge-ok">可用</span></td><td><button class="btn btn-sm btn-green" onclick="testPlatform('${p.name}')">测试</button></td></tr>`).join('');
+
+  // 提问页 - 平台选择
+  $('platformGrid').innerHTML=platforms.map(p=>`<label class="platform-chip checked"><input type="checkbox" value="${p.name}" checked onchange="this.parentElement.classList.toggle('checked')"> ${esc(p.display_name)} <span class="test-btn" onclick="event.stopPropagation();testPlatform('${p.name}')" title="测试连通性">⚡</span></label>`).join('');
+
+  // 下拉选择器
+  for(const sel of['promptPlatform','recordPlatformFilter','promptFilterPlatform']){
+    const el=$(sel);
+    if(!el) continue;
+    const cur=el.value;
+    el.innerHTML='<option value="">全部</option>'+platforms.map(p=>`<option value="${p.name}">${esc(p.display_name)}</option>`).join('')
+    el.value=cur
+  }
+}
+
+async function testPlatform(name){
+  const d=await api('/api/ai-platforms/test',{method:'POST',body:JSON.stringify({platform:name})});
+  alert(`[${name}] ${d.success?'✅ 通过':'❌ 失败'}\n${d.message||''}`);
+}
+
+// ─── 分页组件 ───
+function renderPagination(elId, page, pages, onPage){
+  const el=$(elId);
+  if(pages<=1){el.innerHTML='';return}
+  let html=`<span style="font-size:12px;color:rgba(255,255,255,.4)">第 ${page}/${pages} 页</span> `;
+  if(page>1) html+=`<button class="btn btn-sm btn-gray" onclick="${onPage}(${page-1})">‹ 上一页</button> `;
+  // 页码
+  const start=Math.max(1,page-2), end=Math.min(pages,page+2);
+  for(let i=start;i<=end;i++){
+    if(i===page) html+=`<button class="btn btn-sm" style="background:rgba(52,152,219,.6)">${i}</button> `;
+    else html+=`<button class="btn btn-sm btn-gray" onclick="${onPage}(${i})">${i}</button> `;
+  }
+  if(page<pages) html+=`<button class="btn btn-sm btn-gray" onclick="${onPage}(${page+1})">下一页 ›</button>`;
+  el.innerHTML=html;
+}
+
+// ─── 提示词 ───
+let promptPage=1, promptPages=1, allPrompts=[];
+
+async function loadPrompts(page){
+  promptPage=page||promptPage||1;
+  const kw=$('promptKeyword')?$('promptKeyword').value.trim():'';
+  const cat=$('promptFilterCategory')?$('promptFilterCategory').value.trim():'';
+  const pf=$('promptFilterPlatform')?$('promptFilterPlatform').value:'';
+  let url=`/api/prompts?page=${promptPage}&page_size=10`;
+  if(kw) url+=`&keyword=${encodeURIComponent(kw)}`;
+  if(cat) url+=`&category=${encodeURIComponent(cat)}`;
+  if(pf) url+=`&platform=${encodeURIComponent(pf)}`;
+  const d=await api(url);
+  prompts=d.prompts||[];
+  promptPages=d.pages||1;
+  $('promptCount').textContent=`(${d.total||0})`;
+  const t=$('promptTable');
+  if(!prompts.length){t.innerHTML='<tr><td class="empty" colspan="6">暂无提示词</td></tr>';$('promptPagination').innerHTML='';return}
+  t.innerHTML='<tr><th>ID</th><th>名称</th><th>分类</th><th>平台</th><th>更新时间</th><th>操作</th></tr>'+
+    prompts.map(p=>`<tr><td>${p.id}</td><td>${esc(p.name)}</td><td>${esc(p.category||'-')}</td><td>${esc(p.platform||'-')}</td><td style="font-size:11px;color:rgba(255,255,255,.35)">${p.updated_at||'-'}</td><td><button class="btn btn-sm" onclick="editPrompt(${p.id})">编辑</button> <button class="btn btn-sm btn-red" onclick="deletePrompt(${p.id})">删除</button></td></tr>`).join('');
+  renderPagination('promptPagination', promptPage, promptPages, 'loadPrompts');
+}
+
+function resetPromptFilter(){
+  $('promptKeyword').value='';$('promptFilterCategory').value='';$('promptFilterPlatform').value='';
+  loadPrompts(1);
+}
+
+// ─── 提示词模板下拉（全部提示词，与列表分页解耦） ───
+function renderPromptSelects(){
+  const opts='<option value="">无</option>'+allPrompts.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('');
+  for(const sel of ['qaPromptSelect','batchPromptSelect']){
+    const el=$(sel); if(!el) continue;
+    const cur=el.value;
+    el.innerHTML=opts;
+    if(cur && allPrompts.some(p=>String(p.id)===cur)) el.value=cur; // 保留已选模板
+  }
+}
+
+async function loadAllPrompts(){
+  const d=await api('/api/prompts/all');
+  allPrompts=d.prompts||[];
+  renderPromptSelects();
+}
+
+async function savePrompt(){
+  const name=$('promptName').value.trim(), content=$('promptContent').value.trim();
+  if(!name||!content){alert('名称和内容不能为空');return}
+  const editing=$('editHint').dataset.editId;
+  const body={name,content,platform:$('promptPlatform').value,category:$('promptTags').value.trim()};
+  const d=editing?await api(`/api/prompts/${editing}`,{method:'PUT',body:JSON.stringify(body)}):await api('/api/prompts',{method:'POST',body:JSON.stringify(body)});
+  if(d.prompt||d.status==='ok'){
+    $('promptName').value='';$('promptContent').value='';$('promptTags').value='';$('editHint').textContent='';delete $('editHint').dataset.editId;
+    await loadPrompts(); await loadAllPrompts();
+  }
+}
+
+function editPrompt(id){
+  const p=prompts.find(x=>x.id===id); if(!p) return;
+  $('promptName').value=p.name;$('promptContent').value=p.content;$('promptTags').value=p.category||'';
+  $('promptPlatform').value=p.platform||'';
+  $('editHint').textContent=`编辑中 ID=${id}`;$('editHint').dataset.editId=id;
+}
+
+async function deletePrompt(id){
+  if(!confirm(`删除提示词 ${id}？`)) return;
+  await api(`/api/prompts/${id}`,{method:'DELETE'}); await loadPrompts(); await loadAllPrompts();
+}
+
+// ─── 文件上传 ───
+let uploadedFile=null;
+
+function handleFileSelect(){
+  const ff=$('qaFile').files[0];
+  if(!ff) return;
+  uploadedFile=ff;
+}
+
+async function doAsk(){
+  const question=$('qaQuestion').value.trim();
+  if(!question){alert('请输入问题');return}
+  const checked=document.querySelectorAll('#platformGrid input:checked');
+  const plats=Array.from(checked).map(c=>c.value);
+  if(!plats.length){alert('请选择至少一个平台');return}
+
+  const body={question,platforms:plats,prompt_id:parseInt($('qaPromptSelect').value)||0,mode:$('qaMode').value};
+
+  // 处理文件
+  if(uploadedFile){
+    const fd=new FormData();
+    fd.append('file',uploadedFile);
+    const up=await fetch('/api/upload',{method:'POST',body:fd});
+    const uj=await up.json();
+    if(uj.path){
+      body.file_path=uj.path;
+      if(body.mode==='concat'){
+        // 读取文件文本拼接到问题
+        const txt=await uploadedFile.text();
+        body.question=question+'\n\n--- 文件内容 ---\n\n'+txt.slice(0,50000);
+      }
+    }
+  }
+
+  $('qaResult').innerHTML='⏳ 提交到 '+plats.length+' 个平台...';$('qaResult').classList.add('show');
+  const d=await api('/api/ai-qa-ask',{method:'POST',body:JSON.stringify(body)});
+  if(d.qa_id){
+    $('qaResult').innerHTML='✅ 已提交 (ID='+d.qa_id+')\n'+d.results.map(r=>`  [${r.platform}] answer_id=${r.answer_id}`).join('\n')+'\n\n切换到「记录」查看';
+    setTimeout(()=>switchTab('records'),2000);
+  }else{$('qaResult').innerHTML='❌ '+(d.error||'失败')}
+}
+
+// ─── 记录 ───
+let recordPage=1, recordPages=1;
+let selectedRecordIds=new Set();
+
+function toggleRecordCheck(id,checked){
+  if(checked) selectedRecordIds.add(id); else selectedRecordIds.delete(id);
+  updateRecordSel();
+}
+function toggleAllRecords(checked){
+  selectedRecordIds.clear();
+  if(checked){
+    document.querySelectorAll('.record-check').forEach(c=>{c.checked=true;selectedRecordIds.add(parseInt(c.value))});
+  }
+  updateRecordSel();
+}
+function updateRecordSel(){
+  const info=$('recordSelectedInfo'); if(info) info.textContent=`已选 ${selectedRecordIds.size} 条`;
+  const all=$('recordCheckAll'); if(!all) return;
+  const cbs=document.querySelectorAll('.record-check');
+  all.checked=cbs.length>0&&document.querySelectorAll('.record-check:checked').length===cbs.length;
+}
+async function batchDeleteRecords(){
+  const ids=[...selectedRecordIds];
+  if(!ids.length){alert('请先勾选要删除的记录');return}
+  if(!confirm(`确定删除选中的 ${ids.length} 条记录及其全部回答？`)) return;
+  await api('/api/ai-qa-records/batch-delete',{method:'POST',body:JSON.stringify({ids})});
+  selectedRecordIds.clear(); loadRecords();
+}
+async function deleteRecord(id){
+  if(!confirm(`确定删除记录 #${id} 及其全部回答？`)) return;
+  await api(`/api/ai-qa-records/${id}`,{method:'DELETE'});
+  selectedRecordIds.delete(id); loadRecords();
+}
+
+async function loadRecords(page){
+  recordPage=page||recordPage||1;
+  const plat=$('recordPlatformFilter').value, st=$('recordStatusFilter').value;
+  let url=`/api/ai-qa-records?page=${recordPage}&page_size=10`;
+  if(plat) url+=`&platform=${encodeURIComponent(plat)}`; if(st) url+=`&status=${encodeURIComponent(st)}`;
+  const d=await api(url); const records=d.records||[];
+  recordPages=d.pages||1;
+  const el=$('recordList');
+  if(!records.length){el.innerHTML='<div class="empty">暂无记录</div>';$('recordPagination').innerHTML='';updateRecordSel();return}
+
+  // 扁平卡片式：一个问题一个框，回答平铺，无嵌套
+  el.innerHTML=records.map(q=>{
+    const answers=q.answers||[];
+    // 筛选平台/状态时，只显示匹配的答案行，避免混入其他平台的 failed 数据
+    const shown=(plat||st)?answers.filter(a=>(!plat||a.platform===plat)&&(!st||a.status===st)):answers;
+    const answerLines=shown.map(a=>{
+      const platCls=a.status==='completed'?'ok':a.status==='failed'?'fail':'pending';
+      const txt=a.status==='completed'?(a.answer||'').slice(0,80):a.status==='failed'?('❌ '+(a.error||'')):'⏳ 等待中...';
+      return `<div class="qa-card-answer"><span class="plat ${platCls}">${esc(a.platform)}</span><span class="text">${esc(txt)}${txt.length>=80?'...':''}</span></div>`;
+    }).join('')||'<div style="font-size:11px;color:rgba(255,255,255,.3)">无匹配回答</div>';
+    const checked=selectedRecordIds.has(q.id)?'checked':'';
+    return `<div class="qa-card">
+      <div class="qa-card-header">
+        <label style="display:flex;align-items:center;gap:4px;font-size:12px;color:rgba(255,255,255,.7)"><input type="checkbox" class="record-check" value="${q.id}" ${checked} onchange="toggleRecordCheck(${q.id},this.checked)"></label>
+        <span class="qa-card-meta">#${q.id} · ${q.created_at||''}</span>
+        <span class="qa-card-meta">${shown.length}个回答</span>
+        <button class="btn btn-sm btn-red" onclick="deleteRecord(${q.id})">删除</button>
+      </div>
+      <div class="qa-card-question">${esc(q.question.slice(0,150))}${q.question.length>150?'...':''}</div>
+      <div class="qa-card-answers">${answerLines}</div>
+      <div class="qa-card-btn"><button onclick="openRecordModal(${q.id})">查看详情 ›</button></div>
+    </div>`;
+  }).join('');
+  renderPagination('recordPagination', recordPage, recordPages, 'loadRecords');
+  updateRecordSel();
+}
+
+// 记录详情弹窗
+async function openRecordModal(id){
+  const d=await api(`/api/ai-qa-records/${id}`);
+  const r=d.record;
+  if(!r){alert('未找到记录');return}
+  $('modalQaId').textContent=r.id;
+  $('modalQuestion').textContent=r.question||'';
+  reAskQuestion=r.question||'';
+  reAskVisible=false; $('reAskBox').style.display='none';
+  const ansEl=$('modalAnswers');
+  const answers=r.answers||[];
+  if(!answers.length){ansEl.innerHTML='<div style="color:rgba(255,255,255,.4);font-size:12px">暂无回答</div>'}
+  else{
+    ansEl.innerHTML=answers.map(a=>{
+      const cls=a.status==='completed'?'#1e3a2f':a.status==='failed'?'#3a1e1e':'#3a341e';
+      const statusBadge=a.status==='completed'?'badge-ok':a.status==='failed'?'badge-err':'badge-pending';
+      const content=a.status==='completed'?(a.answer||'(空)'):a.status==='failed'?('错误: '+(a.error||'')):'等待中...';
+      return `<div style="background:${cls};border:1px solid rgba(255,255,255,.08);border-radius:8px;padding:12px">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <span style="font-weight:600;font-size:13px">🤖 ${esc(a.platform)}</span>
+          <span class="badge ${statusBadge}">${a.status}</span>
+        </div>
+        <div style="font-size:12px;white-space:pre-wrap;max-height:300px;overflow:auto;line-height:1.6">${esc(content)}</div>
+        <div style="font-size:10px;color:rgba(255,255,255,.25);margin-top:6px">${a.completed_at||a.started_at||''}</div>
+      </div>`;
+    }).join('');
+  }
+  $('recordModal').style.display='block';
+}
+
+function closeRecordModal(){
+  $('recordModal').style.display='none';
+}
+
+// ─── 重新提问 ───
+let reAskQuestion='';
+let reAskVisible=false;
+
+function toggleReAsk(){
+  reAskVisible=!reAskVisible;
+  const box=$('reAskBox');
+  if(reAskVisible){
+    box.style.display='block';
+    // 填充平台多选
+    const el=$('reAskPlatforms');
+    el.innerHTML=platforms.map(p=>`<label style="display:flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);border-radius:4px;padding:4px 8px"><input type="checkbox" value="${p.name}" checked style="width:auto"> ${esc(p.display_name)}</label>`).join('');
+    $('reAskStatus').textContent='';
+  }else{
+    box.style.display='none';
+  }
+}
+
+async function confirmReAsk(){
+  if(!reAskQuestion){$('reAskStatus').textContent='❌ 未找到问题';return}
+  // 获取选中的平台
+  const checked=document.querySelectorAll('#reAskPlatforms input:checked');
+  const plats=Array.from(checked).map(c=>c.value);
+  if(plats.length===0){$('reAskStatus').textContent='⚠️ 请选择至少一个平台';return}
+
+  $('reAskStatus').textContent=`⏳ 正在提交到 ${plats.length} 个平台...`;
+  const btn=document.querySelector('#reAskBox .btn-green');
+  btn.disabled=true;
+
+  try{
+    const d=await api('/api/ai-qa-ask',{method:'POST',body:JSON.stringify({question:reAskQuestion,platforms:plats,prompt_id:0})});
+    if(d.qa_id){
+      $('reAskStatus').textContent=`✅ 已提交! 新记录 #${d.qa_id}`;
+      // 关闭重新提问框，刷新记录
+      setTimeout(()=>{
+        toggleReAsk();
+        loadRecords();
+      },1500);
+    }else{
+      $('reAskStatus').textContent=`❌ ${d.error||'提交失败'}`;
+    }
+  }catch(e){
+    $('reAskStatus').textContent=`❌ ${e.message}`;
+  }
+  btn.disabled=false;
+}
+
+function startAutoRefresh(){
+  if(refreshTimer){clearInterval(refreshTimer);refreshTimer=null;$('recordPlatformFilter').parentElement.querySelector('.btn-gray').textContent='🔄 自动刷新';return}
+  refreshTimer=setInterval(()=>loadRecords(),3000);
+  $('recordPlatformFilter').parentElement.querySelector('.btn-gray').textContent='⏹ 停止';
+}
+
+// ─── 批量文件分析 ───
+let batchFiles=[];
+let batchRunning=false;
+let batchStop=false;
+let batchIndex=0;
+let batchSuccess=0;
+let batchFailed=0;
+
+function handleBatchFiles(files){
+  batchFiles=Array.from(files);
+  // 过滤掉非文件项（webkitdirectory 会返回目录）
+  batchFiles=batchFiles.filter(f=>f.size!==undefined);
+  const extFilter=$('batchFileExt').value.trim().toLowerCase();
+  if(extFilter){
+    const exts=extFilter.split(',').map(e=>e.trim().toLowerCase()).filter(Boolean);
+    batchFiles=batchFiles.filter(f=>{
+      const name=f.name.toLowerCase();
+      return exts.some(e=>name.endsWith(e));
+    });
+  }
+  $('batchProgress').innerHTML=`📁 已选择 <b>${batchFiles.length}</b> 个文件（已过滤）`;
+  $('batchResult').innerHTML='';
+}
+
+function stopBatch(){
+  batchStop=true;
+  batchRunning=false;
+  $('batchProgress').innerHTML+='<br>⏹ 已停止';
+}
+
+async function startBatch(){
+  const question=$('batchQuestion').value.trim();
+  if(!question){alert('请输入问题内容');return}
+  if(batchFiles.length===0){alert('请先选择文件');return}
+
+  // 获取选中的平台
+  const checked=document.querySelectorAll('#platformGrid input:checked');
+  const plats=Array.from(checked).map(c=>c.value);
+  if(plats.length===0){alert('请选择至少一个平台');return}
+
+  const prompt_id=parseInt($('batchPromptSelect').value)||0;
+  batchRunning=true;
+  batchStop=false;
+  batchIndex=0;
+  batchSuccess=0;
+  batchFailed=0;
+
+  $('batchProgress').innerHTML=`🚀 开始批量分析 ${batchFiles.length} 个文件...`;
+  $('batchResult').innerHTML='';
+
+  for(let i=0;i<batchFiles.length;i++){
+    if(batchStop) break;
+    batchIndex=i+1;
+    const file=batchFiles[i];
+    $('batchProgress').innerHTML=`[${batchIndex}/${batchFiles.length}] 正在处理: ${esc(file.name)} <span style="color:#f39c12">⏳ 等待AI回复...</span>`;
+
+    try{
+      const fd=new FormData();
+      fd.append('file',file);
+      fd.append('question',question);
+      fd.append('platforms',JSON.stringify(plats));
+      fd.append('prompt_id',prompt_id);
+      fd.append('wait','1');  // 等待AI回复完成
+
+      const resp=await fetch('/api/ai-qa-ask-batch',{method:'POST',body:fd});
+      const data=await resp.json();
+
+      if(data.qa_id){
+        batchSuccess++;
+        const doneCount=(data.results||[]).filter(r=>r.status==='completed').length;
+        const failCount=(data.results||[]).filter(r=>r.status==='failed').length;
+        let summary=`✅ [${batchIndex}] ${esc(file.name)} → qa_id=${data.qa_id}, 完成${doneCount}/${(data.results||[]).length}`;
+        if(failCount>0) summary+=`, 失败${failCount}`;
+        // 显示第一个回答预览
+        const firstDone=(data.results||[]).find(r=>r.status==='completed');
+        if(firstDone && firstDone.answer){
+          summary+=`<br><span style="margin-left:20px;color:rgba(255,255,255,.4)">💬 [${esc(firstDone.platform)}] ${esc((firstDone.answer||'').slice(0,80))}...</span>`;
+        }
+        $('batchResult').innerHTML+=summary+'<br>';
+      }else{
+        batchFailed++;
+        $('batchResult').innerHTML+=`❌ [${batchIndex}] ${esc(file.name)} → ${esc(data.error||'失败')}<br>`;
+      }
+    }catch(e){
+      batchFailed++;
+      $('batchResult').innerHTML+=`❌ [${batchIndex}] ${esc(file.name)} → ${esc(e.message)}<br>`;
+    }
+
+    $('batchResult').scrollTop=$('batchResult').scrollHeight;
+    // 每个文件间隔一点时间
+    await new Promise(r=>setTimeout(r,300));
+  }
+
+  batchRunning=false;
+  $('batchProgress').innerHTML=`🏁 完成! 成功:${batchSuccess} 失败:${batchFailed} 共${batchFiles.length}个`;
+  if(!batchStop) setTimeout(()=>switchTab('records'),1000);
+}
+
+// ─── 初始化 ───
+(async function init(){
+  try{
+    const s=await api('/api/status');
+    $('srvStatus').innerHTML=`🟢 v${s.version} | 提示词 ${s.stats.prompts} | 提问 ${s.stats.qa_count} | 完成 ${s.stats.answers_completed}`;
+  }catch{$('srvStatus').textContent='🔴 无法连接'}
+  await loadPlatforms(); await loadAllPrompts(); await loadPrompts(); await loadRecords();
+})();
+</script>
+</body></html>

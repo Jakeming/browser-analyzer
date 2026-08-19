@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=64", "wheel"]
+build-backend = "setuptools.backends._legacy:_Backend"
+
+[project]
+name = "browser-analyzer"
+version = "0.1.0"
+description = "AI 浏览器分析引擎 - 多平台自动提问与聚合"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+keywords = ["ai", "browser", "analysis", "selenium"]
+
+authors = [
+    {name = "AI Quant Trading"},
+]
+
+dependencies = [
+    "selenium>=4.15",
+    "pandas>=2.0",
+    "numpy>=1.24",
+    "loguru>=0.7",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7",
+    "build>=1.0",
+]
+
+[project.scripts]
+analyzer-ui = "browser_analyzer.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["browser_analyzer*"]
+
+[tool.setuptools.package-data]
+browser_analyzer = ["ui/*.html"]
