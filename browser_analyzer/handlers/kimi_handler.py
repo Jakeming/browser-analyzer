@@ -174,4 +174,61 @@ class KimiHandler(BaseHandler):
         return False
 
     def get_response(self, driver, timeout=160) -> str:
-        return self._get_response_with_captcha_check(driver, timeout)
+        """获取 Kimi 回复：合并回复文本 + 文本稳定判断（含按钮状态诊断）"""
+        import time as _time
+        from selenium.webdriver.common.by import By
+        from selenium.webdriver.support.ui import WebDriverWait
+        from selenium.webdriver.support import expected_conditions as EC
+
+        # 等待回复元素出现
+        try:
+            WebDriverWait(driver, self.config.wait_seconds).until(
+                EC.presence_of_element_located((By.CSS_SELECTOR, self.config.response_selector)))
+        except Exception:
+            pass
+
+        MIN_LENGTH = 1
+        _time.sleep(3)
+
+        last_len = -1
+        no_grow = 0
+        MIN_STABLE = 4
+        combined = ""
+
+        diag_ts = _time.time()
+        for i in range(timeout // 2):
+            _time.sleep(2)
+
+            # 诊断：每 30 秒打印一次按钮状态与回复元素数量
+            if _time.time() - diag_ts > 30:
+                diag_ts = _time.time()
+                try:
+                    btns = driver.find_elements(By.CSS_SELECTOR, 'div.send-button-container')
+                    cls = (btns[0].get_attribute('class') or '') if btns else '(无)'
+                    els = driver.find_elements(By.CSS_SELECTOR, self.config.response_selector)
+                    print(f" [诊断] Kimi send-button-container={len(btns)} class={cls} 回复元素={len(els)}")
+                except Exception as e:
+                    print(f" [诊断] Kimi 检测异常: {e}")
+
+            # 合并所有回复元素文本
+            try:
+                els = driver.find_elements(By.CSS_SELECTOR, self.config.response_selector)
+                combined = "\n".join([e.text.strip() for e in els if e.text.strip()])
+            except Exception:
+                pass
+
+            cur_len = len(combined)
+            if cur_len >= MIN_LENGTH:
+                if cur_len == last_len:
+                    no_grow += 1
+                    if no_grow >= MIN_STABLE:
+                        print(f" [OK] Kimi 回复稳定({cur_len}字符)")
+                        return combined
+                else:
+                    no_grow = 0
+            last_len = cur_len
+
+        if combined:
+            print(f" [超时] Kimi 超时({len(combined)}字符)")
+            return combined
+        return None

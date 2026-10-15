@@ -231,7 +231,7 @@ async function loadPlatforms(){
   // 平台页
   const t=$('platformTable');
   t.innerHTML='<tr><th>ID</th><th>标识</th><th>名称</th><th>状态</th><th>操作</th></tr>'+
-    platforms.map(p=>`<tr><td>${p.id}</td><td>${esc(p.name)}</td><td>${esc(p.display_name)}</td><td><span class="badge badge-ok">可用</span></td><td><button class="btn btn-sm btn-green" onclick="testPlatform('${p.name}')">测试</button></td></tr>`).join('');
+    platforms.map(p=>`<tr><td>${p.id}</td><td>${esc(p.name)}</td><td>${esc(p.display_name)}</td><td><span class="badge badge-ok">可用</span></td><td><button class="btn btn-sm btn-green" onclick="testPlatform('${p.name}')">测试</button> <button class="btn btn-sm btn-gray" onclick="resetLogin('${p.name}')">重新登录</button></td></tr>`).join('');
 
   // 提问页 - 平台选择
   $('platformGrid').innerHTML=platforms.map(p=>`<label class="platform-chip checked"><input type="checkbox" value="${p.name}" checked onchange="this.parentElement.classList.toggle('checked')"> ${esc(p.display_name)} <span class="test-btn" onclick="event.stopPropagation();testPlatform('${p.name}')" title="测试连通性">⚡</span></label>`).join('');
@@ -249,6 +249,16 @@ async function loadPlatforms(){
 async function testPlatform(name){
   const d=await api('/api/ai-platforms/test',{method:'POST',body:JSON.stringify({platform:name})});
   alert(`[${name}] ${d.success?'✅ 通过':'❌ 失败'}\n${d.message||''}`);
+}
+
+async function resetLogin(name){
+  if(!confirm(`确定清除「${name}」的浏览器数据并重新登录？\n\n这会删除该平台的登录态 / Cookie / 缓存。\n下次提问时会重新打开浏览器，需要你手动登录。`)) return;
+  const d=await api('/api/ai-platforms/reset-login',{method:'POST',body:JSON.stringify({platform:name})});
+  if(d.status==='ok'){
+    alert(`✅ ${name}：${d.message||'已清除，下次提问将重新登录'}`);
+  }else{
+    alert(`❌ ${name}：${d.error||'清除失败'}`);
+  }
 }
 
 // ─── 分页组件 ───

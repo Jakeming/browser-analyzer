@@ -144,14 +144,55 @@ def test_platform():
             if result.success:
                 return jsonify({"platform":plat,"success":True,"message":(result.reason or result.suggestion or "通过")[:200],"elapsed":getattr(result,"elapsed_ms",0)})
             else:
+                err = result.error or ""
+                # 浏览器/driver 启动错误 → 报失败（避免误显示"已连接"）
+                if any(k in err for k in ["session not created","ChromeDriver","chromedriver","binary path","browser version"]):
+                    return jsonify({"platform":plat,"success":False,"message":err[:200],"elapsed":getattr(result,"elapsed_ms",0)})
                 # Analyst 返回失败，但调用本身成功了
-                return jsonify({"platform":plat,"success":True,"message":f"已连接（{result.error or '无报错'}）","elapsed":getattr(result,"elapsed_ms",0)})
+                return jsonify({"platform":plat,"success":True,"message":f"已连接（{err or '无报错'}）","elapsed":getattr(result,"elapsed_ms",0)})
         except Exception as e:
             return jsonify({"platform":plat,"success":True,"message":f"接口可用（Analyst 异常: {str(e)[:50]}）","elapsed":0})
     except ImportError:
         import random
         time.sleep(0.5)
         return jsonify({"platform":plat,"success":True,"message":"模拟测试通过（browser-analyzer 未安装）","elapsed":500})
+
+@app.route("/api/ai-platforms/reset-login",methods=["POST"])
+def reset_platform_login():
+    """清除指定平台的浏览器数据（登录态/缓存），下次提问需重新登录"""
+    import shutil
+    d=request.get_json(silent=True) or {}
+    plat=d.get("platform","").strip()
+    if not plat: return jsonify({"error":"platform 必填"}),400
+    pdir=os.path.join(BROWSER_PROFILE_DIR, plat)
+    if not os.path.exists(pdir):
+        return jsonify({"status":"ok","platform":plat,"message":"无历史数据"})
+
+    # 先尝试整体删除
+    try:
+        shutil.rmtree(pdir)
+        print(f" [重置] 已删除 {plat} 的 profile 目录")
+        return jsonify({"status":"ok","platform":plat,"message":"已清除全部浏览器数据，下次提问将重新登录"})
+    except Exception:
+        pass
+
+    # 整体删除失败（可能浏览器占用）→ 删除关键登录数据文件
+    patterns=[
+        "Default/Cookies","Default/Cookies-journal","Default/Local Storage",
+        "Default/Session Storage","Default/Login Data","Default/Login Data-journal",
+        "Default/Network","Default/Web Data","Default/Preferences","Default/Secure Preferences",
+    ]
+    removed=0
+    for pat in patterns:
+        p=os.path.join(pdir, pat)
+        try:
+            if os.path.isdir(p): shutil.rmtree(p); removed+=1
+            elif os.path.exists(p): os.remove(p); removed+=1
+        except Exception:
+            pass
+    if removed:
+        return jsonify({"status":"ok","platform":plat,"message":f"已清除 {removed} 项登录数据（浏览器可能占用，部分需关闭浏览器后手动清理）"})
+    return jsonify({"error":"清除失败，浏览器可能正在使用该 profile，请关闭后重试"}),500
 
 # ─── 提示词 CRUD ───
 @app.route("/api/prompts",methods=["GET"])
@@ -506,6 +547,106 @@ def batch_delete_rc():
     c.execute(f"DELETE FROM ai_qa WHERE id IN ({ph})",ids)
     c.commit(); c.close()
     return jsonify({"status":"ok","deleted":len(ids)})
+
+# ─── 外部调用接口（供其他项目调用） ───
+EXTERNAL_API_KEY = os.environ.get("BROWSER_ANALYZER_API_KEY", "")
+
+def _check_external_key():
+    """外部接口鉴权：未配置 BROWSER_ANALYZER_API_KEY 时不校验（开放）"""
+    if not EXTERNAL_API_KEY:
+        return True
+    return request.headers.get("X-API-Key", "") == EXTERNAL_API_KEY
+
+@app.route("/api/external/platforms", methods=["GET"])
+def external_platforms():
+    """外部调用：列出可用平台"""
+    if not _check_external_key():
+        return jsonify({"success": False, "error": "无效的 API Key"}), 401
+    c = get_db()
+    rs = qa(c, "SELECT name, display_name FROM platforms WHERE available=1 ORDER BY id")
+    c.close()
+    return jsonify({"success": True, "platforms": rs})
+
+@app.route("/api/external/ask", methods=["POST"])
+def external_ask():
+    """外部调用：同步向多个 AI 平台提问并返回结果
+
+    请求 JSON:
+      question    必填，问题文本
+      platforms   可选，平台列表（默认全部可用平台）
+      prompt_id   可选，提示词模板 id
+      mode        可选，"concat"(默认) 或 "upload"
+      file_path   可选，本地文件绝对路径（upload 模式上传给 AI；concat 模式拼接文本）
+      timeout     可选，单平台回复超时秒（默认 300）
+      max_workers 可选，并发平台数（默认 min(平台数, 4)）
+
+    返回:
+      {"success":bool, "results":[{"platform","success","answer","error"}], "elapsed_ms":int}
+    """
+    if not _check_external_key():
+        return jsonify({"success": False, "error": "无效的 API Key"}), 401
+
+    d = request.get_json(silent=True) or {}
+    q = (d.get("question") or "").strip()
+    if not q:
+        return jsonify({"success": False, "error": "question 不能为空"}), 400
+    platforms = d.get("platforms") or []
+    prompt_id = int(d.get("prompt_id") or 0)
+    mode = d.get("mode", "concat")
+    file_path = d.get("file_path", "") or ""
+    timeout = int(d.get("timeout") or 0) or None
+    max_workers = int(d.get("max_workers") or 0)
+
+    # 提示词模板
+    prompt_content = ""
+    if prompt_id:
+        c = get_db()
+        p = qo(c, "SELECT content FROM ai_prompt WHERE id=?", (prompt_id,))
+        c.close()
+        if p: prompt_content = p["content"]
+
+    # 文件处理
+    file_text = ""
+    if file_path and os.path.exists(file_path):
+        file_text = _parse_file(file_path)
+    if mode == "concat":
+        full = "\n\n".join(x for x in [prompt_content, file_text, q] if x)
+    else:
+        full = "\n\n".join(x for x in [prompt_content, q] if x)
+
+    if not platforms:
+        c = get_db()
+        platforms = [r["name"] for r in qa(c, "SELECT name FROM platforms WHERE available=1")]
+        c.close()
+
+    from browser_analyzer import Analyst, AnalyzerConfig
+    cfg = AnalyzerConfig(browser_profile_dir=BROWSER_PROFILE_DIR)
+    analyst = Analyst(config=cfg)
+
+    def _ask_one(plat):
+        try:
+            r = analyst.ask(plat, full, timeout=timeout, mode=mode, file_path=(file_path or None))
+            return {"platform": plat, "success": bool(r.success),
+                    "answer": r.reason or r.suggestion or "", "error": r.error or ""}
+        except Exception as e:
+            return {"platform": plat, "success": False, "answer": "", "error": str(e)[:200]}
+
+    start = time.time()
+    try:
+        from concurrent.futures import ThreadPoolExecutor
+        workers = max_workers or min(len(platforms), 4)
+        with ThreadPoolExecutor(max_workers=max(1, workers)) as ex:
+            results = list(ex.map(_ask_one, platforms))
+    except Exception as e:
+        results = [{"platform": p, "success": False, "answer": "", "error": f"调度失败: {e}"} for p in platforms]
+    elapsed = int((time.time() - start) * 1000)
+
+    return jsonify({
+        "success": any(r["success"] for r in results),
+        "question": q,
+        "results": results,
+        "elapsed_ms": elapsed,
+    })
 
 @app.route("/api/status",methods=["GET"])
 def st():

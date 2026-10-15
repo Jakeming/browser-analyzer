@@ -52,7 +52,15 @@ class BaseHandler(ABC):
 
             # ---------- 通义千问 ----------
             elif self.platform_type == 'qwen':
-                driver.find_element(By.CSS_SELECTOR, 'button[aria-label="发送消息"]')
+                # 生成中：存在可见的"停止回答"按钮 → 未完成；否则视为完成
+                try:
+                    stops = driver.find_elements(By.CSS_SELECTOR,
+                        'button[aria-label*="停止"], button[aria-label*="stop"], button[aria-label*="Stop"]')
+                    for s in stops:
+                        if s.is_displayed():
+                            return False
+                except:
+                    pass
                 return True
 
             # ---------- DeepSeek ----------
@@ -92,9 +100,27 @@ class BaseHandler(ABC):
 
             # ---------- 文心一言 ----------
             elif self.platform_type == 'wenxin':
-                elem = driver.find_element(By.CSS_SELECTOR, 'div.btnContainer__sFTJytvZ')
-                style = elem.get_attribute('style') or ''
-                return 'display: none' not in style
+                # 用发送按钮状态：生成中按钮禁用/无 active，完成时可点击
+                for sel in [s.strip() for s in (self.config.submit_selector or "").split(",") if s.strip()]:
+                    try:
+                        btns = driver.find_elements(By.CSS_SELECTOR, sel)
+                        for b in btns:
+                            if not b.is_displayed():
+                                continue
+                            disabled = b.get_attribute('disabled') or b.get_attribute('aria-disabled')
+                            cls = b.get_attribute('class') or ''
+                            if disabled in (None, 'false') and 'disabled' not in cls and 'cursor-not-allowed' not in cls:
+                                return True
+                    except:
+                        continue
+                # 兼容旧版 btnContainer 检测
+                try:
+                    elem = driver.find_element(By.CSS_SELECTOR, 'div.btnContainer__sFTJytvZ')
+                    style = elem.get_attribute('style') or ''
+                    return 'display: none' not in style
+                except:
+                    pass
+                return False
 
         except Exception:
             return False
@@ -566,164 +592,235 @@ class BaseHandler(ABC):
         )
         return HandlerResult(self.name, True, opinion=op, raw_text=text)
 
+    # def _get_response_with_captcha_check(self, driver, timeout=90):
+    #     """等待 AI 回复：按钮状态检测优先，DOM 稳定性兜底"""
+    #     import time as _time
+    #     from selenium.webdriver.common.by import By
+    #     from selenium.webdriver.support.ui import WebDriverWait
+    #     from selenium.webdriver.support import expected_conditions as EC
+    #     from selenium.common.exceptions import StaleElementReferenceException
+    #
+    #     # 尝试定位回复元素
+    #     try:
+    #         resp_el = WebDriverWait(driver, self.config.wait_seconds).until(
+    #             EC.presence_of_element_located((By.CSS_SELECTOR, self.config.response_selector)))
+    #     except Exception:
+    #         resp_el = None
+    #
+    #     if resp_el is None:
+    #         print(" [等待] " + self.display_name + " response元素未出现，进入轮询等待...")
+    #
+    #     # 合并所有段落元素
+    #     if resp_el is not None:
+    #         try:
+    #             all_els = driver.find_elements(By.CSS_SELECTOR, self.config.response_selector)
+    #             if len(all_els) > 1:
+    #                 combined = " ".join([el.text.strip() for el in all_els if el.text.strip()])
+    #                 if len(combined) > len(resp_el.text.strip()):
+    #                     class CombinedText:
+    #                         def __init__(self, txt):
+    #                             self._txt = txt
+    #                         def get_attribute(self, name): return ""
+    #                         @property
+    #                         def text(self): return self._txt
+    #                     resp_el = CombinedText(combined)
+    #                     print(" [OK] " + self.display_name + " 合并 " + str(len(all_els)) + " 个段落 (" + str(len(combined)) + " 字符)")
+    #         except:
+    #             pass
+    #
+    #     MIN_LENGTH = 1
+    #
+    #     # 快速检查是否已完成
+    #     if self._is_response_finished(driver):
+    #         try:
+    #             text = resp_el.text.strip()
+    #             if len(text) >= MIN_LENGTH:
+    #                 _time.sleep(5)
+    #                 vtext = resp_el.text.strip()
+    #                 if len(vtext) >= len(text):
+    #                     print(" [OK] " + self.display_name + " 初始+等待5秒：回复完成 (" + str(len(vtext)) + " 字符)")
+    #                     return vtext
+    #         except:
+    #             pass
+    #
+    #     _time.sleep(3)
+    #     last_html = ""
+    #     stable_count = 0
+    #     MIN_STABLE = 4
+    #
+    #     for i in range(timeout // 2):
+    #         _time.sleep(2)
+    #
+    #         if resp_el is None:
+    #             try:
+    #                 els = driver.find_elements(By.CSS_SELECTOR, self.config.response_selector)
+    #                 if els:
+    #                     last = els[-1].text.strip()
+    #                     if len(last) >= 80:
+    #                         resp_el = els[-1]
+    #                         print(" [OK] " + self.display_name + " 取末元素(" + str(len(last)) + "字符)")
+    #                     else:
+    #                         all_text = chr(10).join([e.text.strip() for e in els if e.text.strip()])
+    #                         if len(all_text) > len(last):
+    #                             class W:
+    #                                 def __init__(s, t): s._t = t
+    #                                 def get_attribute(s, n): return ""
+    #                                 @property
+    #                                 def text(s): return s._t
+    #                             resp_el = W(all_text)
+    #                             print(" [OK] " + self.display_name + " 合并" + str(len(els)) + "段(" + str(len(all_text)) + "字符)")
+    #                         else:
+    #                             resp_el = els[-1]
+    #             except:
+    #                 pass
+    #             if resp_el is None:
+    #                 if self._is_response_finished(driver):
+    #                     print(" [等待] " + self.display_name + " 按钮已完成但无response元素，继续等待...")
+    #                 continue
+    #
+    #         if self._is_response_finished(driver):
+    #             _time.sleep(5)
+    #             try:
+    #                 current_text = resp_el.text.strip()
+    #                 if len(current_text) >= MIN_LENGTH:
+    #                     print(" [OK] " + self.display_name + " 按钮+等待5秒：回复完成 (" + str(len(current_text)) + " 字符)")
+    #                     return current_text
+    #                 print(" [DBG] " + self.display_name + " 按钮完成但文本仅" + str(len(current_text)) + "字，重新查找元素")
+    #                 try:
+    #                     els = driver.find_elements(By.CSS_SELECTOR, self.config.response_selector)
+    #                     if els:
+    #                         parts = [e.text.strip() for e in els if e.text.strip()]
+    #                         combined = chr(10).join(parts)
+    #                         if len(combined) >= MIN_LENGTH or len(combined) > len(current_text):
+    #                             class W:
+    #                                 def __init__(s, t): s._t = t
+    #                                 def get_attribute(s, n): return ''
+    #                                 @property
+    #                                 def text(s): return s._t
+    #                             resp_el = W(combined)
+    #                             print(" [OK] " + self.display_name + " 重合并" + str(len(parts)) + "段(" + str(len(combined)) + "字符)")
+    #                             if len(combined) >= MIN_LENGTH:
+    #                                 return combined
+    #                 except:
+    #                     pass
+    #                 continue
+    #             except:
+    #                 pass
+    #         else:
+    #             stable_count = 0
+    #             last_html = ""
+    #
+    #         try:
+    #             current_html = resp_el.get_attribute("outerHTML")
+    #             current_text = resp_el.text.strip()
+    #         except StaleElementReferenceException:
+    #             try:
+    #                 resp_el = driver.find_element(By.CSS_SELECTOR, self.config.response_selector)
+    #                 current_html = resp_el.get_attribute("outerHTML")
+    #                 current_text = resp_el.text.strip()
+    #                 last_html = ""
+    #                 stable_count = 0
+    #                 continue
+    #             except Exception:
+    #                 continue
+    #         except Exception:
+    #             try:
+    #                 resp_el = driver.find_element(By.CSS_SELECTOR, self.config.response_selector)
+    #                 current_html = resp_el.get_attribute("outerHTML")
+    #                 current_text = resp_el.text.strip()
+    #             except Exception:
+    #                 continue
+    #
+    #         if len(current_text) < MIN_LENGTH:
+    #             last_html = current_html
+    #             stable_count = 0
+    #             continue
+    #
+    #         if current_html == last_html:
+    #             stable_count += 1
+    #             if stable_count >= MIN_STABLE:
+    #                 print(f" [OK] {self.display_name} DOM稳定({len(current_text)}字符)")
+    #                 return current_text
+    #         else:
+    #             stable_count = 0
+    #         last_html = current_html
+    #
+    #     try:
+    #         final = resp_el.text.strip()
+    #         if len(final) >= MIN_LENGTH:
+    #             print(f" [超时] {self.display_name} 超时({len(final)}字符)")
+    #             return final
+    #     except:
+    #         pass
+    #     return None
     def _get_response_with_captcha_check(self, driver, timeout=90):
-        """等待 AI 回复：按钮状态检测优先，DOM 稳定性兜底"""
+        """等待 AI 回复：按钮状态检测 + 文本稳定性（防误判）"""
         import time as _time
         from selenium.webdriver.common.by import By
-        from selenium.webdriver.support.ui import WebDriverWait
-        from selenium.webdriver.support import expected_conditions as EC
-        from selenium.common.exceptions import StaleElementReferenceException
 
-        # 尝试定位回复元素
-        try:
-            resp_el = WebDriverWait(driver, self.config.wait_seconds).until(
-                EC.presence_of_element_located((By.CSS_SELECTOR, self.config.response_selector)))
-        except Exception:
-            resp_el = None
+        # ---------- 可调参数 ----------
+        MIN_VALID_LENGTH = 30  # 最低有效字符数，低于此值不判定结束
+        STABLE_THRESHOLD = 4  # 连续稳定次数（每次间隔2秒，共8秒稳定）
+        INTERVAL = 2  # 轮询间隔（秒）
 
-        if resp_el is None:
-            print(" [等待] " + self.display_name + " response元素未出现，进入轮询等待...")
-
-        # 合并所有段落元素
-        if resp_el is not None:
-            try:
-                all_els = driver.find_elements(By.CSS_SELECTOR, self.config.response_selector)
-                if len(all_els) > 1:
-                    combined = " ".join([el.text.strip() for el in all_els if el.text.strip()])
-                    if len(combined) > len(resp_el.text.strip()):
-                        class CombinedText:
-                            def __init__(self, txt):
-                                self._txt = txt
-                            def get_attribute(self, name): return ""
-                            @property
-                            def text(self): return self._txt
-                        resp_el = CombinedText(combined)
-                        print(" [OK] " + self.display_name + " 合并 " + str(len(all_els)) + " 个段落 (" + str(len(combined)) + " 字符)")
-            except:
-                pass
-
-        MIN_LENGTH = 1
-
-        # 快速检查是否已完成
-        if self._is_response_finished(driver):
-            try:
-                text = resp_el.text.strip()
-                if len(text) >= MIN_LENGTH:
-                    _time.sleep(5)
-                    vtext = resp_el.text.strip()
-                    if len(vtext) >= len(text):
-                        print(" [OK] " + self.display_name + " 初始+等待5秒：回复完成 (" + str(len(vtext)) + " 字符)")
-                        return vtext
-            except:
-                pass
-
-        _time.sleep(3)
-        last_html = ""
+        last_text = ""
         stable_count = 0
-        MIN_STABLE = 4
+        start_time = _time.time()
 
-        for i in range(timeout // 2):
-            _time.sleep(2)
+        while _time.time() - start_time < timeout:
+            _time.sleep(INTERVAL)
 
-            if resp_el is None:
-                try:
-                    els = driver.find_elements(By.CSS_SELECTOR, self.config.response_selector)
-                    if els:
-                        last = els[-1].text.strip()
-                        if len(last) >= 80:
-                            resp_el = els[-1]
-                            print(" [OK] " + self.display_name + " 取末元素(" + str(len(last)) + "字符)")
-                        else:
-                            all_text = chr(10).join([e.text.strip() for e in els if e.text.strip()])
-                            if len(all_text) > len(last):
-                                class W:
-                                    def __init__(s, t): s._t = t
-                                    def get_attribute(s, n): return ""
-                                    @property
-                                    def text(s): return s._t
-                                resp_el = W(all_text)
-                                print(" [OK] " + self.display_name + " 合并" + str(len(els)) + "段(" + str(len(all_text)) + "字符)")
-                            else:
-                                resp_el = els[-1]
-                except:
-                    pass
-                if resp_el is None:
-                    if self._is_response_finished(driver):
-                        print(" [等待] " + self.display_name + " 按钮已完成但无response元素，继续等待...")
-                    continue
-
-            if self._is_response_finished(driver):
-                _time.sleep(5)
-                try:
-                    current_text = resp_el.text.strip()
-                    if len(current_text) >= MIN_LENGTH:
-                        print(" [OK] " + self.display_name + " 按钮+等待5秒：回复完成 (" + str(len(current_text)) + " 字符)")
-                        return current_text
-                    print(" [DBG] " + self.display_name + " 按钮完成但文本仅" + str(len(current_text)) + "字，重新查找元素")
-                    try:
-                        els = driver.find_elements(By.CSS_SELECTOR, self.config.response_selector)
-                        if els:
-                            parts = [e.text.strip() for e in els if e.text.strip()]
-                            combined = chr(10).join(parts)
-                            if len(combined) >= MIN_LENGTH or len(combined) > len(current_text):
-                                class W:
-                                    def __init__(s, t): s._t = t
-                                    def get_attribute(s, n): return ''
-                                    @property
-                                    def text(s): return s._t
-                                resp_el = W(combined)
-                                print(" [OK] " + self.display_name + " 重合并" + str(len(parts)) + "段(" + str(len(combined)) + "字符)")
-                                if len(combined) >= MIN_LENGTH:
-                                    return combined
-                    except:
-                        pass
-                    continue
-                except:
-                    pass
-            else:
-                stable_count = 0
-                last_html = ""
-
+            # 1. 【硬性条件】检测“停止生成”按钮状态
             try:
-                current_html = resp_el.get_attribute("outerHTML")
-                current_text = resp_el.text.strip()
-            except StaleElementReferenceException:
-                try:
-                    resp_el = driver.find_element(By.CSS_SELECTOR, self.config.response_selector)
-                    current_html = resp_el.get_attribute("outerHTML")
-                    current_text = resp_el.text.strip()
-                    last_html = ""
+                if not self._is_response_finished(driver):  # False → 仍在生成
                     stable_count = 0
-                    continue
-                except Exception:
+                    # 更新 last_text 为当前文本，但保持计数归零
+                    current = self._get_response_text(driver)
+                    if current is not None:
+                        last_text = current
                     continue
             except Exception:
-                try:
-                    resp_el = driver.find_element(By.CSS_SELECTOR, self.config.response_selector)
-                    current_html = resp_el.get_attribute("outerHTML")
-                    current_text = resp_el.text.strip()
-                except Exception:
-                    continue
-
-            if len(current_text) < MIN_LENGTH:
-                last_html = current_html
+                # 检测异常时视为未完成，重置计数
                 stable_count = 0
                 continue
 
-            if current_html == last_html:
+            # 2. 获取当前回复完整文本（自动合并多个段落）
+            current_text = self._get_response_text(driver)
+            if current_text is None:
+                stable_count = 0
+                continue
+
+            # 3. 【硬性条件】内容长度必须 ≥ 最小值
+            if len(current_text) < MIN_VALID_LENGTH:
+                stable_count = 0
+                last_text = current_text
+                continue
+
+            # 4. 【稳定性判定】文本内容是否连续不变
+            if current_text == last_text:
                 stable_count += 1
-                if stable_count >= MIN_STABLE:
-                    print(f" [OK] {self.display_name} DOM稳定({len(current_text)}字符)")
+                if stable_count >= STABLE_THRESHOLD:
+                    print(f" [OK] {self.display_name} 回复结束（{len(current_text)} 字符）")
                     return current_text
             else:
                 stable_count = 0
-            last_html = current_html
+                last_text = current_text
 
-        try:
-            final = resp_el.text.strip()
-            if len(final) >= MIN_LENGTH:
-                print(f" [超时] {self.display_name} 超时({len(final)}字符)")
-                return final
-        except:
-            pass
+        # 超时兜底：返回已有文本（若长度达标）
+        final_text = self._get_response_text(driver)
+        if final_text and len(final_text) >= MIN_VALID_LENGTH:
+            print(f" [超时] {self.display_name} 返回当前文本（{len(final_text)} 字符）")
+            return final_text
         return None
+
+    def _get_response_text(self, driver):
+        """获取当前回复的完整文本（合并所有匹配选择器的元素）"""
+        from selenium.webdriver.common.by import By
+        try:
+            els = driver.find_elements(By.CSS_SELECTOR, self.config.response_selector)
+            if not els:
+                return None
+            parts = [el.text.strip() for el in els if el.text and el.text.strip()]
+            return "\n".join(parts) if parts else None
+        except Exception:
+            return None

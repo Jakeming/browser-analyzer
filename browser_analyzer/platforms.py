@@ -42,7 +42,7 @@ AI_PLATFORMS = [
         url="https://www.qianwen.com/chat/",
         prompt_selector="textarea, [contenteditable='true']",
         submit_selector="button[aria-label='发送消息']",
-        response_selector="div.message-select-wrapper-answer-rqWekn, .qk-md-paragraph .qk-md-text.complete",
+        response_selector=".qk-markdown-complete, .qk-md-paragraph .qk-md-text.complete",
         wait_seconds=60.0,
     ),
     AiPlatform(
@@ -57,9 +57,9 @@ AI_PLATFORMS = [
     AiPlatform(
         name="doubao", display_name="豆包",
         url="https://www.doubao.com/chat/",
-        prompt_selector="textarea, .semi-input-textarea",
-        submit_selector="button[type='submit']",
-        response_selector="[data-render-engine='node']:not([class*='justify']) .container-fBOrXO",
+        prompt_selector="div[contenteditable='true'][role='textbox'], div.tiptap, .ProseMirror",
+        submit_selector="button#flow-end-msg-send",
+        response_selector="[data-render-engine='node'] .md-box-root",
         wait_seconds=45.0,
     ),
     AiPlatform(

@@ -175,21 +175,27 @@ class Analyst:
                 opts.add_argument("--window-size=1280,800")
 
             # ============ ChromeDriver 启动 ============
-            chromedriver_path = os.environ.get("CHROMEDRIVER_PATH")
-            if not chromedriver_path or not os.path.exists(chromedriver_path):
-                project_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-                local_driver = os.path.join(project_dir, "chromedriver.exe")
-                if os.path.exists(local_driver):
-                    chromedriver_path = local_driver
-                    print(f" [DEBUG] 使用本地 ChromeDriver: {chromedriver_path}")
-
-            if chromedriver_path and os.path.exists(chromedriver_path):
-                service = Service(executable_path=chromedriver_path)
-                driver = webdriver.Chrome(service=service, options=opts)
-                print(f" [OK] ChromeDriver 启动成功")
-            else:
-                print(" [WARN] 未找到 ChromeDriver，使用系统 PATH 自动查找")
+            # 优先让 Selenium Manager 自动匹配当前 Chrome 版本（避免本地 driver 版本不匹配）
+            driver = None
+            try:
+                print(" [启动] 使用 Selenium Manager 自动匹配 ChromeDriver ...")
                 driver = webdriver.Chrome(options=opts)
+                print(" [OK] ChromeDriver 自动匹配启动成功")
+            except Exception as e:
+                print(f" [WARN] 自动匹配失败: {str(e)[:150]}")
+                # 回退到本地 / 环境变量指定的 driver
+                chromedriver_path = os.environ.get("CHROMEDRIVER_PATH")
+                if not chromedriver_path or not os.path.exists(chromedriver_path):
+                    project_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+                    local_driver = os.path.join(project_dir, "chromedriver.exe")
+                    if os.path.exists(local_driver):
+                        chromedriver_path = local_driver
+                if chromedriver_path and os.path.exists(chromedriver_path):
+                    service = Service(executable_path=chromedriver_path)
+                    driver = webdriver.Chrome(service=service, options=opts)
+                    print(f" [OK] 本地 ChromeDriver 启动成功")
+                else:
+                    raise
             # ========================================
 
             # ========== 强制最大化窗口 ==========

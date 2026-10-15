@@ -250,96 +250,52 @@ class TongyiHandler(BaseHandler):
         return False
 
     def get_response(self, driver, timeout=60) -> str:
-        """获取响应"""
+        """获取响应：合并所有回复段落文本，文本不再增长=回复完成（DOM 检查 + 轮询兜底）"""
         import time as _time
+        from selenium.webdriver.common.by import By
         from selenium.webdriver.support.ui import WebDriverWait
         from selenium.webdriver.support import expected_conditions as EC
-        from selenium.common.exceptions import StaleElementReferenceException
 
-        resp_el = None
-        for sel in [s.strip() for s in self.config.response_selector.split(",") if s.strip()]:
-            try:
-                resp_el = WebDriverWait(driver, self.config.wait_seconds).until(
-                    EC.presence_of_element_located((By.CSS_SELECTOR, sel)))
-                if resp_el:
-                    break
-            except:
-                continue
-
-        if resp_el is None:
-            try:
-                els = driver.find_elements(By.CSS_SELECTOR, ".qk-md-paragraph .qk-md-text.complete")
-                if els:
-                    txt = "\n".join([e.text.strip() for e in els if e.text.strip()])
-                    if len(txt) >= 80:
-                        return txt
-            except:
-                pass
-            return None
+        # 等待至少一个回复段落出现
+        try:
+            WebDriverWait(driver, self.config.wait_seconds).until(
+                EC.presence_of_element_located((By.CSS_SELECTOR, ".qk-md-text.complete")))
+        except Exception:
+            pass
 
         MIN_LENGTH = 1
-
-        if self._is_response_finished(driver):
-            _time.sleep(5)
-            try:
-                txt = resp_el.text.strip()
-                if len(txt) >= MIN_LENGTH:
-                    return txt
-            except:
-                pass
-
         _time.sleep(3)
-        last_html = ""
-        stable_count = 0
+
+        # 通义回复分"思考过程 + 正式回复"，且生成中按钮状态不可靠（实测无"停止回答"按钮）。
+        # 统一用 DOM 检查：每次轮询合并所有回复段落文本，文本长度不再增长（稳定 8 秒）即完成。
+        last_len = -1
+        no_grow = 0
         MIN_STABLE = 4
+        combined = ""
 
         for i in range(timeout // 2):
             _time.sleep(2)
 
-            if self._is_response_finished(driver):
-                _time.sleep(5)
-                try:
-                    cur = resp_el.text.strip()
-                    if len(cur) >= MIN_LENGTH:
-                        print(f" [OK] 响应完成({len(cur)}字符)")
-                        return cur
-                except:
-                    pass
-
             try:
-                current_html = resp_el.get_attribute("outerHTML")
-                current_text = resp_el.text.strip()
-            except StaleElementReferenceException:
-                try:
-                    resp_el = driver.find_element(By.CSS_SELECTOR, self.config.response_selector)
-                    current_html = resp_el.get_attribute("outerHTML")
-                    current_text = resp_el.text.strip()
-                    last_html = ""
-                    stable_count = 0
-                    continue
-                except:
-                    continue
-            except:
-                try:
-                    resp_el = driver.find_element(By.CSS_SELECTOR, self.config.response_selector)
-                    current_html = resp_el.get_attribute("outerHTML")
-                    current_text = resp_el.text.strip()
-                except:
-                    continue
+                els = driver.find_elements(By.CSS_SELECTOR, ".qk-md-text.complete")
+                combined = "\n".join([e.text.strip() for e in els if e.text.strip()])
+            except Exception:
+                pass
 
-            if len(current_text) < MIN_LENGTH:
-                last_html = current_html
-                stable_count = 0
-                continue
+            cur_len = len(combined)
+            if cur_len >= MIN_LENGTH:
+                if cur_len == last_len:
+                    no_grow += 1
+                    if no_grow >= MIN_STABLE:
+                        print(f" [OK] 通义千问 回复稳定({cur_len}字符)")
+                        return combined
+                else:
+                    no_grow = 0
+            last_len = cur_len
 
-            if current_html == last_html:
-                stable_count += 1
-                if stable_count >= MIN_STABLE:
-                    print(f" [OK] DOM稳定({len(current_text)}字符)")
-                    return current_text
-            else:
-                stable_count = 0
-            last_html = current_html
-
+        # 超时兜底
+        if combined:
+            print(f" [超时] 通义千问 超时({len(combined)}字符)")
+            return combined
         return None
 
